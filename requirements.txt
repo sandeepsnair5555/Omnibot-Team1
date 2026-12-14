@@ -1,1 +1,2 @@
 matplotlib>=3.7
+git+https://gitlab.control.lth.se/processes/omnibot/omnibot.py
