@@ -45,7 +45,7 @@ start_positions = np.array([
     grid.grid_to_world(*cell)
     for cell in start_cells
 ])
-
+"""
 # Generate valid customer cells.
 # Keep customers away from the depot area.
 valid_cells = [
@@ -67,6 +67,17 @@ customer_indices = rng.choice(
 customer_cells = [
     valid_cells[k]
     for k in customer_indices
+]
+"""
+
+# Deliberately clustered customers for collision testing
+customer_cells = [
+    (17, 8),
+    (18, 8),
+    (17, 10),
+    (18, 10),
+    (17, 12),
+    (18, 12),
 ]
 
 customer_positions = np.array([
@@ -124,7 +135,7 @@ def create_data_model():
     # Zero demand at depot nodes
     #data["demands"] = [0] * n_robots + [2, 1, 1, 1]
     data["demands"] = [0] * n_robots + [1] * n_customers
-
+    
     data["vehicle_capacities"] = [2] * n_robots
 
     return data
