@@ -47,7 +47,7 @@ def create_data_model():
     data = {}
     data["distance_matrix"] = distance_matrix.tolist()
     data["positions"] = global_positon.tolist()
-    data["num_vehicles"] = 4
+    data["num_vehicles"] = 3
     data["depot"] = 0
     data["demands"] = [0, 2, 1, 1, 1]
     data["vehicle_capacities"] = [2] * data["num_vehicles"]

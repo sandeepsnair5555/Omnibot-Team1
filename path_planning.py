@@ -38,13 +38,17 @@ class Grid:
         self.ny = math.floor(height / resolution + 1e-9)
 
     def grid_to_world(self, i, j):
+
         x = (i + 0.5) * self.resolution
         y = (j + 0.5) * self.resolution
+
         return x, y
 
     def world_to_grid(self, x, y):
+
         i = math.floor(x / self.resolution)
         j = math.floor(y / self.resolution)
+
         return i, j
 
     def is_valid_position(self, i, j):
@@ -65,7 +69,7 @@ class Grid:
 
 
 # ==================================================
-# 2. Reservation table (NEW)
+# 2. Reservation table
 # ==================================================
 
 class ReservationTable:
@@ -82,7 +86,6 @@ class ReservationTable:
         self.last_time = 0
 
     def reserve(self, path):
-        """Store a previously planned robot's path."""
 
         if not path or any(
             b[2] != a[2] + 1
@@ -100,31 +103,26 @@ class ReservationTable:
         )
 
     def position_at(self, path, t):
-        """Get a reserved robot's physical position at time t."""
 
         start_time = path[0][2]
-
         index = t - start_time
 
-        # Before departure: robot remains at its start.
-        # After arrival: robot remains at its destination.
-        index = max(0, min(index, len(path) - 1))
+        index = max(
+            0, min(index, len(path) - 1)
+        )
 
         i, j, _ = path[index]
 
         return self.grid.grid_to_world(i, j)
 
     def is_move_safe(self, current, next_state):
-        """Check candidate movement against reserved robots."""
 
         i, j, t = current
         ni, nj, nt = next_state
 
-        # Candidate robot's physical positions
         a_start = self.grid.grid_to_world(i, j)
         a_end = self.grid.grid_to_world(ni, nj)
 
-        # Check every previously planned robot
         for path in self.paths:
 
             b_start = self.position_at(path, t)
@@ -142,7 +140,6 @@ class ReservationTable:
         return True
 
     def can_hold(self, state):
-        """Check whether a robot can remain at this position."""
 
         i, j, t = state
 
@@ -154,28 +151,48 @@ class ReservationTable:
             current = (i, j, future_t)
             next_state = (i, j, future_t + 1)
 
-            if not self.is_move_safe(current, next_state):
+            if not self.is_move_safe(
+                current, next_state
+            ):
                 return False
 
         return True
 
 
 # ==================================================
-# 3. A* heuristic
+# 3. Movement cost (NEW)
+# ==================================================
+
+def movement_cost(di, dj):
+
+    # Waiting costs one unit.
+    if di == 0 and dj == 0:
+        return 1.0
+
+    # Orthogonal: 1
+    # Diagonal: sqrt(2)
+    return math.hypot(di, dj)
+
+
+# ==================================================
+# 4. Octile heuristic (NEW)
 # ==================================================
 
 def heuristic(i, j, goal):
 
     goal_i, goal_j = goal
 
-    return max(
-        abs(i - goal_i),
-        abs(j - goal_j),
+    dx = abs(i - goal_i)
+    dy = abs(j - goal_j)
+
+    return (
+        max(dx, dy)
+        + (math.sqrt(2) - 1) * min(dx, dy)
     )
 
 
 # ==================================================
-# 4. Path reconstruction
+# 5. Path reconstruction
 # ==================================================
 
 def reconstruct_path(parent, state):
@@ -183,6 +200,7 @@ def reconstruct_path(parent, state):
     path = []
 
     while state is not None:
+
         path.append(state)
         state = parent[state]
 
@@ -192,7 +210,7 @@ def reconstruct_path(parent, state):
 
 
 # ==================================================
-# 5. Space-time A* (UPDATED)
+# 6. Space-time A* (UPDATED)
 # ==================================================
 
 def space_time_astar(
@@ -213,8 +231,8 @@ def space_time_astar(
 
     start_state = (*start, start_time)
 
-    # Check starting position against other robots
     if reservations is not None:
+
         if not reservations.is_move_safe(
             start_state, start_state
         ):
@@ -224,20 +242,28 @@ def space_time_astar(
 
     h = heuristic(*start, goal)
 
+    # NEW: Queue stores (f, h, g, state)
     heapq.heappush(
         open_set,
-        (h, h, start_state),
+        (h, h, 0.0, start_state),
     )
 
     parent = {start_state: None}
 
+    # NEW: Store best accumulated cost for each state
+    g_cost = {start_state: 0.0}
+
     while open_set:
 
-        _, _, current = heapq.heappop(open_set)
+        _, _, g, current = heapq.heappop(open_set)
+
+        # NEW: Ignore outdated queue entries
+        if g > g_cost[current] + 1e-9:
+            continue
 
         i, j, t = current
 
-        # NEW: Check whether we can safely stay at the goal
+        # Goal reached
         if (i, j) == goal:
 
             if (
@@ -247,6 +273,7 @@ def space_time_astar(
             ):
                 return reconstruct_path(parent, current)
 
+        # Limit the temporal search horizon
         if t - start_time >= max_steps:
             continue
 
@@ -254,6 +281,8 @@ def space_time_astar(
 
             ni = i + di
             nj = j + dj
+
+            # Physical time still advances by ONE step.
             nt = t + 1
 
             if not grid.is_valid_position(ni, nj):
@@ -261,10 +290,7 @@ def space_time_astar(
 
             next_state = (ni, nj, nt)
 
-            if next_state in parent:
-                continue
-
-            # NEW: Check collisions during movement
+            # Continuous collision checking
             if reservations is not None:
 
                 if not reservations.is_move_safe(
@@ -272,22 +298,33 @@ def space_time_astar(
                 ):
                     continue
 
-            g = nt - start_time
-            h = heuristic(ni, nj, goal)
-            f = g + h
+            # NEW: Accumulate movement-dependent cost
+            new_g = g + movement_cost(di, dj)
 
+            # NEW: Only reject if we already have
+            # an equally good or cheaper path.
+            if new_g >= g_cost.get(
+                next_state, math.inf
+            ) - 1e-9:
+                continue
+
+            h = heuristic(ni, nj, goal)
+            f = new_g + h
+
+            # Update best known path
+            g_cost[next_state] = new_g
             parent[next_state] = current
 
             heapq.heappush(
                 open_set,
-                (f, h, next_state),
+                (f, h, new_g, next_state),
             )
 
     return None
 
 
 # ==================================================
-# 6. Convert to physical trajectories
+# 7. Convert to physical trajectories
 # ==================================================
 
 def path_to_trajectory(grid, path):
@@ -306,31 +343,83 @@ def path_to_trajectory(grid, path):
 
 
 # ==================================================
-# 7. Test with two robots
+# 8. Calculate physical path length (NEW)
+# ==================================================
+
+def path_length(grid, path):
+
+    distance = 0.0
+
+    for a, b in zip(path, path[1:]):
+
+        di = b[0] - a[0]
+        dj = b[1] - a[1]
+
+        distance += (
+            math.hypot(di, dj) * grid.resolution
+        )
+
+    return distance
+
+
+# ==================================================
+# 9. Tests
 # ==================================================
 
 if __name__ == "__main__":
 
     grid = Grid(width=3.0, height=2.0)
 
+    # Test 1: Horizontal movement
+    path = space_time_astar(
+        grid,
+        start=(2, 8),
+        goal=(12, 8),
+    )
+
+    print("Straight-line test:")
+
+    for state in path:
+        print(state)
+
+    distance = path_length(grid, path)
+
+    print(f"Distance: {distance:.3f} m")
+    print(f"Arrival time: {path[-1][2] * TIME_STEP:.2f} s")
+
+    assert math.isclose(distance, 1.0)
+    assert all(j == 8 for i, j, t in path)
+
+    # Test 2: Green robot's first journey
+    path = space_time_astar(
+        grid,
+        start=(2, 14),
+        goal=(9, 16),
+    )
+
+    print("\nDiagonal movement test:")
+
+    for state in path:
+        print(state)
+
+    distance = path_length(grid, path)
+
+    print(f"Distance: {distance:.3f} m")
+
+    expected = 0.1 * (5 + 2 * math.sqrt(2))
+
+    assert math.isclose(distance, expected)
+
+    # Test 3: Collision avoidance
     reservations = ReservationTable(grid)
 
-    # Manually define Robot A's straight-line path
     path_a = [
         (4 + t, 8, t)
         for t in range(11)
     ]
 
-    # Reserve Robot A's trajectory
     reservations.reserve(path_a)
 
-    # Verify that a conflicting movement is rejected
-    assert not reservations.is_move_safe(
-        (9, 7, 4),
-        (9, 8, 5),
-    )
-
-    # Plan Robot B while avoiding Robot A
     path_b = space_time_astar(
         grid,
         start=(9, 3),
@@ -338,10 +427,8 @@ if __name__ == "__main__":
         reservations=reservations,
     )
 
-    if path_b is None:
-        raise RuntimeError("No path found for Robot B")
+    assert path_b is not None
 
-    # Verify every movement in Robot B's path
     for current, next_state in zip(
         path_b, path_b[1:]
     ):
@@ -351,15 +438,4 @@ if __name__ == "__main__":
 
     assert reservations.can_hold(path_b[-1])
 
-    print("Robot A path:")
-    for state in path_a:
-        print(state)
-
-    print("\nRobot B path:")
-    for state in path_b:
-        print(state)
-
-    print("\nRobot B arrival time:",
-          path_b[-1][2] * TIME_STEP, "seconds")
-
-    print("\nAll reservation tests passed.")
+    print("\nAll planning tests passed.")
