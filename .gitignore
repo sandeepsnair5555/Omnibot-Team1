@@ -3,3 +3,12 @@ __pycache__/
 *.py[cod]
 arena_calibration.json
 *.csv
+
+# Local Python environments and secrets
+venv/
+env/
+.pytest_cache/
+.env
+.env.*
+!.env.example
+.DS_Store
