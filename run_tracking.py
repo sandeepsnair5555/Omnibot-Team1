@@ -61,12 +61,6 @@ def outside(position):
     return max(0.0, *(max(-p, p - size) for p, size in zip(position, DRIVE)))
 
 
-def keep_inside(position, velocity):
-    """Drop the velocity component that leads out of the drive area."""
-    return tuple(0.0 if (p <= 0 and v < 0) or (p >= size and v > 0) else v
-                 for p, v, size in zip(position, velocity, DRIVE))
-
-
 # ----------------------------------------------------------------------------
 # 2. The plan: OR-Tools (problem2.py) decides who visits whom, then space-time A*
 #    (path_planning.py) finds timed paths. Both are used as they are.
