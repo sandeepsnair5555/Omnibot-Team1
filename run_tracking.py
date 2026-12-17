@@ -1,6 +1,6 @@
 """Make the robots follow timed paths [t, x, y]: first simulated, then for real.
 
-    python plan_motion.py --robots 9003 9004 9005                  # once: new customers
+    python plan_motion.py                                          # the plan, always the same customers
     python run_tracking.py plans/motion.json --show               # perfect simulation
     python run_tracking.py plans/motion.json --show --hardware    # the same plan on the real robots
     python plot_results.py --compare                              # simulation against reality

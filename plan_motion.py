@@ -3,8 +3,9 @@
     python plan_motion.py --robots 9003 9004 9005
     python run_tracking.py plans/motion.json --show --plot
 
-Every robot has its own depot, where it starts. In each trip it visits two random
-customers and returns there. problem2.py (OR-Tools) decides who visits whom and
+Every robot has its own depot, where it starts. In each trip it visits two customers
+and returns there. The customers are always the same (DELIVERIES, taped on the floor);
+only --seed N draws others. problem2.py (OR-Tools) decides who visits whom and
 path_planning.py plans the paths, both used as they are. Only these are ours: the
 customers, the depots, a grid that covers just the drive area, and SEPARATION (the
 planner's own 0.28 m leaves no room for position errors).
@@ -27,6 +28,7 @@ from workspace import CUSTOMERS, DRIVE, STARTS, outside
 SEPARATION = 0.45   # m between robot centres at all times: 0.15 m free between robots of radius 0.15 m
 LOAD, SERVE = 2, 2  # time steps standing still at the depot and at a customer
 CAPACITY = 2        # customers per trip
+DELIVERIES = [(0.7, 0.9), (1.4, 1.2), (1.0, 0.5), (2.4, 0.2), (2.4, 0.7), (1.9, 0.7)]  # fixed, two per robot
 
 
 def solve(customers, depots):
@@ -116,28 +118,34 @@ def plan(mission):
                 break
         else:
             return {port: [(t, x, y) for x, y, t in path_to_trajectory(grid, paths[port])] for port in mission}
-    raise ValueError("no collision-free plan for these customers, drawing others")
+    raise ValueError("no collision-free plan for these customers")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--robots", type=int, nargs="+", default=[9003, 9005])
+    parser.add_argument("--robots", type=int, nargs="+", default=[9003, 9004, 9005])
     parser.add_argument("--trips", type=int, default=1, help="per robot (default 1)")
-    parser.add_argument("--seed", type=int, help="repeat the same customers")
+    parser.add_argument("--seed", type=int, help="draw random customers instead of the fixed ones")
     parser.add_argument("--output", default="plans/motion.json")
     args = parser.parse_args()
     if len(args.robots) > len(STARTS):
         parser.error(f"at most {len(STARTS)} robots")
-    seed = random.SystemRandom().randrange(10000) if args.seed is None else args.seed
-    rng = random.Random(seed)
-    print(f"planning (repeat it with --seed {seed}) ...", flush=True)
+    print("planning ...", flush=True)
+    rng = random.Random(args.seed)
     for _ in range(20):
-        mission = solve_mission(args.robots, args.trips, rng)
+        if args.seed is None:
+            count = len(args.robots)
+            trips = solve(DELIVERIES[:CAPACITY * count], STARTS[:count])
+            mission = {port: [trip] * args.trips for port, trip in zip(args.robots, trips)}
+        else:
+            mission = solve_mission(args.robots, args.trips, rng)
         try:
             paths = plan(mission)
             break
         except ValueError as error:
             print(f"  {error}", flush=True)
+            if args.seed is None:
+                parser.exit(1)
     else:
         parser.exit(1, "gave up\n")
     customers = {port: [c for trip in trips for c in trip] for port, trips in mission.items()}
