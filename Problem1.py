@@ -43,11 +43,11 @@ print(distance_matrix)
 
 
 def create_data_model():
-    
+
     data = {}
     data["distance_matrix"] = distance_matrix.tolist()
     data["positions"] = global_positon.tolist()
-    data["num_vehicles"] = 4
+    data["num_vehicles"] = 3
     data["depot"] = 0
     data["demands"] = [0, 2, 1, 1, 1]
     data["vehicle_capacities"] = [2] * data["num_vehicles"]
@@ -119,7 +119,7 @@ def main():
         True,  # start cumul to zero
         "Capacity",
     )
-    
+
     # Create and register a transit callback.
     def distance_callback(from_index, to_index):
         """Returns the distance between the two nodes."""
@@ -160,10 +160,10 @@ def main():
     else:
         print("No solution found !")
 
-    print("Robot positions 1:", robot_positions[0])
-    print("Robot positions 2:", robot_positions[1])
-    print("Robot positions 3:", robot_positions[2])
-    print("Robot positions 4:", robot_positions[3])
+    if solution:
+        for robot_id, positions in robot_positions.items():
+            print(f"Robot positions {robot_id + 1}:", positions)
+
 
 
 if __name__ == "__main__":
