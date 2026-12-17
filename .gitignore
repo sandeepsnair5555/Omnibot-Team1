@@ -12,3 +12,7 @@ env/
 .env.*
 !.env.example
 .DS_Store
+
+# Run logs and generated plans
+runs/
+plans/motion.json
